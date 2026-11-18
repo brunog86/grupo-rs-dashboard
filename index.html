@@ -5210,10 +5210,12 @@ async function buscarFaturamentoPeriodoProdutos(dataInicio, dataFim, lojaNome, m
 
 // ── Busca de produtos por descrição ou código de barras ─────────────────────
 // ── Detalhamento de uma marca por loja (usado ao clicar na marca no ranking) ─
-async function buscarMarcaPorLoja(marca, dataInicio, dataFim, lojaNome) {
+async function buscarMarcaPorLoja(marca, dataInicio, dataFim, lojaNome, grupo = null) {
+  // p_grupo (18/11/2026): o detalhe por loja precisa respeitar o filtro de
+  // Grupo, senão a soma das lojas não bate com a linha da marca no ranking.
   const rows = await callRpc('fn_marca_por_loja', {
     p_marca: marca, p_data_inicio: dataInicio, p_data_fim: dataFim,
-    p_loja_id: lojaIdPorNome(lojaNome)
+    p_loja_id: lojaIdPorNome(lojaNome), p_grupo: grupo || null
   }, false);
   return rows.map(r => ({
     loja: r.loja_nome, fat: parseFloat(r.faturamento),
@@ -5932,7 +5934,8 @@ function buildRankingRows(container, sorted, maxVal, limit, showQtyLabel, sortBy
         if (!lojaFil) {
           // TODAS AS LOJAS → mostra detalhamento por loja daquela marca (via banco)
           detalhe.innerHTML = '<div style="padding:10px 14px;color:var(--text2);font-size:13px">Carregando...</div>';
-          buscarMarcaPorLoja(name, dataInicio, dataFim, '').then(lojas => {
+          const grupoFilMarca = document.getElementById('prodGrupoFilter')?.value || null;
+          buscarMarcaPorLoja(name, dataInicio, dataFim, '', grupoFilMarca).then(lojas => {
             if (!lojas.length) {
               detalhe.innerHTML = '<div style="padding:10px 14px;color:var(--text2);font-size:13px">Sem dados por loja para esta marca.</div>';
               return;
@@ -5969,7 +5972,7 @@ function buildRankingRows(container, sorted, maxVal, limit, showQtyLabel, sortBy
             </div>
             <div id="${top10Id}_list" style="padding:8px 14px;color:var(--text2);font-size:13px">Carregando...</div>`;
 
-          buscarRankingProdutos(dataInicio, dataFim, lojaFil, name, 10).then(produtos => {
+          buscarRankingProdutos(dataInicio, dataFim, lojaFil, name, 10, document.getElementById('prodGrupoFilter')?.value || null).then(produtos => {
             const listEl = document.getElementById(`${top10Id}_list`);
             if (!listEl) return;
             if (!produtos.length) {
@@ -6048,9 +6051,13 @@ async function renderProdutosMarcaLeve() {
   const lojaFil = document.getElementById('prodLojaFilter').value;
   const { dataInicio, dataFim } = getProdPeriodoAtivo();
 
+  // 18/11/2026: lista sobe de 500 para 1.000 produtos (limite do "Max Rows"
+  // do Supabase) e passa a respeitar o filtro de Grupo, igual ao total.
+  const grupoFil = document.getElementById('prodGrupoFilter')?.value || null;
+  const LIMITE_LISTA_MARCA = 1000;
   const [produtos, totalReal] = await Promise.all([
-    buscarRankingProdutos(dataInicio, dataFim, lojaFil, marca, 500),
-    buscarTotalProdutosPeriodo(dataInicio, dataFim, lojaFil, marca),
+    buscarRankingProdutos(dataInicio, dataFim, lojaFil, marca, LIMITE_LISTA_MARCA, grupoFil),
+    buscarTotalProdutosPeriodo(dataInicio, dataFim, lojaFil, marca, grupoFil),
   ]);
   if (!produtos.length) { sec.style.display = 'none'; return; }
 
@@ -6060,8 +6067,15 @@ async function renderProdutosMarcaLeve() {
   const totalQty = totalReal.qty;
 
   document.getElementById('prodPorMarcaTitulo').textContent = `${marca}`;
+  // Aviso quando a marca tem mais produtos do que a lista mostra — o total
+  // acima continua sendo o da marca inteira. O texto também vai para o PDF
+  // e o Excel, que leem este mesmo campo.
+  const distintos = totalReal.distintos || 0;
+  const avisoLimite = distintos > produtos.length
+    ? ` · mostrando os ${fmtNum(produtos.length)} maiores de ${fmtNum(distintos)} produtos`
+    : '';
   document.getElementById('prodPorMarcaStats').textContent =
-    `${fmtNum(totalQty)} unidades vendidas · ${fmt(totalFat)} em faturamento`;
+    `${fmtNum(totalQty)} unidades vendidas · ${fmt(totalFat)} em faturamento${avisoLimite}`;
   sec.style.display = 'block';
   sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -7923,7 +7937,7 @@ async function exportMarcaExcel() {
   try {
     const nomesLojasParaChecar = lojaFil ? [lojaFil] : todasLojasCadastro.map(l => l.nome);
     for (const nomeLoja of nomesLojasParaChecar) {
-      const produtosLoja = await buscarRankingProdutos(dataInicio, dataFim, nomeLoja, marca, 500);
+      const produtosLoja = await buscarRankingProdutos(dataInicio, dataFim, nomeLoja, marca, 1000, document.getElementById('prodGrupoFilter')?.value || null);
       if (!produtosLoja.length) continue;
       const sortedLoja = produtosLoja.map(p => [p.produto, { fat: p.fat, qty: p.qty, marca: p.marca, barras: p.barras }]);
       const nomeAba = sanitizeNomeAbaExcel(nomeLoja, nomesUsados);
