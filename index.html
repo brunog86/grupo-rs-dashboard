@@ -201,6 +201,10 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
 .dre-tabela.dre-mensal tr.dre-fim td:last-child, .dre-tabela.dre-mensal tr.dre-fim td.dre-total { background:#0F1523; }
 .dre-tabela.dre-mensal tr.dre-cat td:last-child, .dre-tabela.dre-mensal tr.dre-cat td.dre-total { background:var(--bg3); }
 .dre-futuro { color:var(--text3); }
+.dre-baixar { font-family:inherit; font-size:11px; font-weight:700; color:var(--green); background:rgba(5,150,105,0.08); border:1px solid rgba(5,150,105,0.35); border-radius:999px; padding:2px 9px; margin-left:10px; cursor:pointer; white-space:nowrap; }
+.dre-baixar:hover { background:rgba(5,150,105,0.16); }
+.dre-baixar:disabled { opacity:0.6; cursor:wait; }
+.dre-baixar-mini { margin:0 6px 0 0; padding:0 7px; }
 @media (max-width: 900px) { .dre-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .tab-content.active { display: block; }
 
@@ -843,6 +847,10 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
         <div class="chart-card full">
           <div class="chart-title">Faturamento por dia — por loja</div>
           <div class="chart-wrap tall"><canvas id="chartMensalDiaLoja"></canvas></div>
+        </div>
+        <div class="chart-card full">
+          <div class="chart-title">Ticket médio por dia — por loja</div>
+          <div class="chart-wrap tall"><canvas id="chartMensalTicketDiaLoja"></canvas></div>
         </div>
         <div class="chart-card full">
           <div class="chart-title">Vendas por hora do dia — por loja</div>
@@ -2834,6 +2842,11 @@ function makeMetrics(container, cards) {
       <div class="metric-label">${c.label}</div>
       <div class="metric-value">${c.value}</div>
       ${c.sub ? `<div class="metric-sub ${c.cls||'neutral'}">${c.sub}</div>` : ''}
+      ${c.extra ? `<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px">
+        <div class="metric-label" style="margin-bottom:6px">${c.extra.label}</div>
+        <div class="metric-value" style="font-size:20px">${c.extra.value}</div>
+        ${c.extra.sub ? `<div class="metric-sub ${c.extra.cls||'neutral'}">${c.extra.sub}</div>` : ''}
+      </div>` : ''}
     </div>`).join('');
 }
 
@@ -2996,10 +3009,11 @@ function renderDetalheVendasList() {
     `;
     header.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
-        <span style="font-size:13px;font-weight:800;color:var(--text);white-space:nowrap">${v.nroVenda}</span>
-        <span style="font-size:12px;color:var(--text2);white-space:nowrap">${v.hora || '—'}</span>
-        <span style="font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v.vendedor || 'N/A'}</span>
-        ${!detalheVendasLojaFil ? `<span style="font-size:11px;color:var(--text3);white-space:nowrap">· ${v.loja}</span>` : ''}
+        <span style="font-size:13px;font-weight:800;color:var(--text);white-space:nowrap">${escapeHtmlLpub(v.nroVenda)}</span>
+        <span style="font-size:12px;color:var(--text2);white-space:nowrap">${escapeHtmlLpub(v.hora || '—')}</span>
+        <span style="font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtmlLpub(v.vendedor || 'N/A')}</span>
+        ${!detalheVendasLojaFil ? `<span style="font-size:11px;color:var(--text3);white-space:nowrap">· ${escapeHtmlLpub(v.loja)}</span>` : ''}
+        ${v.cliente ? `<span title="${escapeHtmlLpub(v.cliente)}" style="font-size:12px;color:var(--amber);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">👤 ${escapeHtmlLpub(v.cliente)}</span>` : ''}
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
         <span style="font-size:13px;font-weight:700;color:var(--text)">${fmt(v.valor)}</span>
@@ -3449,7 +3463,7 @@ async function renderMensalLeve() {
   const lojasSort = comDados.map(r => r.loja).sort((a,b) => byLoja[b].fat - byLoja[a].fat);
   const colors = lojasSort.map(l => lojaColorMap[l] || '#4F7EFF');
 
-  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja');
+  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja');
 
   const ctxMF = document.getElementById('chartMensalFat').getContext('2d');
   charts['mensalFat'] = new Chart(ctxMF, {
@@ -3499,6 +3513,42 @@ async function renderMensalLeve() {
       ...chartDefaults,
       plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
+    }
+  });
+
+  // Ticket médio por dia por loja — colunas lado a lado (não empilhadas:
+  // somar tickets de lojas diferentes não tem significado). Ticket do dia =
+  // faturamento do dia ÷ quantidade de vendas do dia, por loja. Dia sem venda
+  // fica vazio (null) em vez de zero, para não puxar a leitura para baixo.
+  const qtdDiaByLoja = {};
+  lojasSort.forEach(l => { qtdDiaByLoja[l] = {}; });
+  diario.forEach(r => { if (qtdDiaByLoja[r.loja]) qtdDiaByLoja[r.loja][r.data] = (qtdDiaByLoja[r.loja][r.data] || 0) + (r.qty || 0); });
+  const ctxTDL = document.getElementById('chartMensalTicketDiaLoja').getContext('2d');
+  charts['mensalTicketDiaLoja'] = new Chart(ctxTDL, {
+    type: 'bar',
+    data: {
+      labels: diasLabels,
+      datasets: lojasSort.map((l, i) => ({
+        label: l,
+        data: diasSort.map(d => {
+          const q = qtdDiaByLoja[l][d] || 0;
+          const f = diasByLoja[l][d] || 0;
+          return q > 0 ? f / q : null;
+        }),
+        backgroundColor: colors[i],
+        borderRadius: 3,
+        borderSkipped: false
+      }))
+    },
+    options: {
+      maintainAspectRatio: false,
+      ...chartDefaults,
+      plugins: {
+        ...chartDefaults.plugins,
+        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
+        tooltip: { ...(chartDefaults.plugins && chartDefaults.plugins.tooltip), callbacks: { label: c => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(c.raw)}` } }
+      },
+      scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, beginAtZero: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmt(v) } } }
     }
   });
 
@@ -3631,7 +3681,7 @@ function renderMensal() {
   const lojasSort = lojas.sort((a,b) => byLoja[b].fat - byLoja[a].fat);
   const colors = lojasSort.map(l => lojaColorMap[l] || '#4F7EFF');
 
-  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja');
+  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja');
 
   const ctxMF = document.getElementById('chartMensalFat').getContext('2d');
   charts['mensalFat'] = new Chart(ctxMF, {
@@ -5557,6 +5607,7 @@ async function buscarDetalheVendas(data, lojaNome) {
     loja: r.loja_nome,
     hora: r.hora,
     vendedor: r.vendedor,
+    cliente: (r.cliente || '').trim() || null, // razão social do cliente (vazio = consumidor sem cadastro)
     valor: parseFloat(r.valor || 0),
     produtos: (r.produtos || []).map(p => ({
       produto: p.produto,
@@ -10139,8 +10190,34 @@ async function renderFatMeta() {
 
   document.getElementById('fatmetaGauge').innerHTML = desenharGaugeMeta(pctAtingido);
 
+  // Tendência geral do mês = soma das tendências de cada loja (mesma conta
+  // do quadro "Por loja": faturamento da loja + média/dia da loja × dias
+  // úteis restantes). Soma por loja, e não média geral, para bater com o
+  // quadro de baixo.
+  const fatPorLojaTend = {};
+  comDados.forEach(r => { fatPorLojaTend[r.loja] = r.fat; });
+  const diasPorLojaTend = {};
+  diario.forEach(r => {
+    if (!diasPorLojaTend[r.loja]) diasPorLojaTend[r.loja] = {};
+    diasPorLojaTend[r.loja][r.data] = (diasPorLojaTend[r.loja][r.data] || 0) + r.valor;
+  });
+  let tendenciaGeral = 0;
+  Object.keys(fatPorLojaTend).forEach(loja => {
+    const fatL = fatPorLojaTend[loja] || 0;
+    const diasL = Object.keys(diasPorLojaTend[loja] || {}).filter(d => diasPorLojaTend[loja][d] > 0);
+    const mediaL = diasL.length > 0 ? fatL / diasL.length : 0;
+    tendenciaGeral += fatL + mediaL * uteisRestantes;
+  });
+  const difTendMeta = tendenciaGeral - metaTotal;
+
   const metricas = [
-    { label: 'Faturamento do mês', value: fmt(totalFat), cls: 'neutral' },
+    { label: 'Faturamento do mês', value: fmt(totalFat), cls: 'neutral',
+      extra: {
+        label: 'Tendência do mês',
+        value: `<span style="color:${tendenciaGeral >= metaTotal ? 'var(--green)' : 'var(--text)'}">${fmt(tendenciaGeral)}</span>`,
+        sub: difTendMeta >= 0 ? `▲ ${fmt(difTendMeta)} acima da meta` : `▼ ${fmt(-difTendMeta)} abaixo da meta`,
+        cls: difTendMeta >= 0 ? 'up' : 'down'
+      } },
     { label: 'Meta do mês', value: fmt(metaTotal), cls: 'neutral' },
     { label: 'Falta para a meta', value: fmt(faltaValor), cls: faltaValor > 0 ? 'down' : 'up' },
   ];
@@ -10373,6 +10450,13 @@ function dreInicializarFiltros() {
   lojaSel.innerHTML = '<option value="">Todas as lojas</option>' +
     nomes.map(n => `<option value="${escapeHtmlLpub(n)}">${escapeHtmlLpub(n)}</option>`).join('');
   dreAtualizarPeriodos();
+  // Botão "↓ lançamentos" nas categorias (as linhas são recriadas a cada render)
+  document.getElementById('dreTabelaBody').addEventListener('click', e => {
+    const b = e.target.closest('.dre-baixar');
+    if (!b) return;
+    e.stopPropagation();
+    dreBaixarLancamentos(b.dataset.linha, b.dataset.cat, b);
+  });
   dreFiltrosProntos = true;
 }
 
@@ -10629,7 +10713,8 @@ async function dreAbrirCategorias(tr) {
     const regra = c.regra_mes === 'mes_anterior' ? 'mês anterior ao vencimento' : 'mês do vencimento';
     return `<tr class="dre-cat"><td title="Competência: ${regra}">${escapeHtmlLpub(c.categoria)}${marca}</td>
       <td>${dreFmtValor(valor, -1)}</td><td>${dreFmtPct(dreAV(valor, rl))}</td>
-      <td colspan="3" class="dre-cat-info">${escapeHtmlLpub(String(c.lancamentos))} lançamento(s) · ${regra}</td></tr>`;
+      <td colspan="3" class="dre-cat-info">${escapeHtmlLpub(String(c.lancamentos))} lançamento(s) · ${regra}
+        <button type="button" class="dre-baixar" data-linha="${escapeHtmlLpub(c.linha_dre)}" data-cat="${escapeHtmlLpub(c.categoria)}" title="Baixar em Excel os lançamentos desta categoria">↓ lançamentos</button></td></tr>`;
   }).join('') : '<tr class="dre-cat"><td colspan="6" class="dre-cat-info">Nenhuma categoria neste período.</td></tr>';
   tr.insertAdjacentHTML('afterend', linhas);
 }
@@ -10656,7 +10741,8 @@ async function dreAbrirCategoriasMensal(tr, L) {
   const linhas = cats.length ? cats.map(c => {
     const marca = c.linha_dre === 'nao_mapeado' ? ' <span class="dre-tag">sem regra</span>' : '';
     const cels = meses.map((m, i) => `<td>${m.futuro ? '' : (c.valores[i] ? dreFmtValor0(c.valores[i], -1) : '—')}</td>`).join('');
-    return `<tr class="dre-cat"><td title="${escapeHtmlLpub(c.nome)}">${escapeHtmlLpub(c.nome)}${marca}</td>${cels}<td class="dre-total">${dreFmtValor0(c.total, -1)}</td><td>${dreFmtPct(dreAV(c.total, rl))}</td></tr>`;
+    const botao = `<button type="button" class="dre-baixar dre-baixar-mini" data-linha="${escapeHtmlLpub(c.linha_dre)}" data-cat="${escapeHtmlLpub(c.nome)}" title="Baixar em Excel os lançamentos desta categoria no ano">↓</button>`;
+    return `<tr class="dre-cat"><td title="${escapeHtmlLpub(c.nome)}">${botao}${escapeHtmlLpub(c.nome)}${marca}</td>${cels}<td class="dre-total">${dreFmtValor0(c.total, -1)}</td><td>${dreFmtPct(dreAV(c.total, rl))}</td></tr>`;
   }).join('') : `<tr class="dre-cat"><td colspan="${meses.length + 3}" class="dre-cat-info">Nenhuma categoria neste ano.</td></tr>`;
   tr.insertAdjacentHTML('afterend', linhas);
 }
@@ -10827,7 +10913,74 @@ function dreGerarPdf(jsPDFCtor, d) {
   doc.text(`Gerado pelo Dashboard Grupo RS em ${quando}`, W - M, 200, { align: 'right' });
   return doc;
 }
+const DRE_ROTULO_LINHA = {
+  deducoes: 'Simples Nacional', pessoal: 'Pessoal', ocupacao: 'Ocupação', comerciais: 'Comerciais',
+  administrativas: 'Administrativas', outras: 'Outras despesas', pendente: 'A definir', nao_mapeado: 'Sem regra',
+};
+
+// Lista de lançamentos de uma categoria (Excel). Datas como número de série; valores com 2 casas.
+function dreMontarAoaLancamentos(d, categoria, linha, rows) {
+  // Data como número de série do Excel (dias desde 30/12/1899), sem fuso horário:
+  // um objeto Date era convertido no fuso do navegador e caía no dia anterior.
+  const data = s => { if (!s) return null; const [y, m, dd] = String(s).slice(0, 10).split('-').map(Number); return (Date.UTC(y, m - 1, dd) - Date.UTC(1899, 11, 30)) / 86400000; };
+  const comp = s => { if (!s) return ''; const [y, m] = String(s).split('-'); return `${m}/${y}`; };
+  const r2 = n => Math.round((parseFloat(n) || 0) * 100) / 100;
+  const regra = rows[0] && rows[0].regra_mes === 'mes_anterior' ? 'mês anterior ao vencimento' : 'mês do vencimento';
+  const aoa = [
+    [`Lançamentos da D.R.E. — ${categoria}`],
+    [`Linha: ${DRE_ROTULO_LINHA[linha] || linha}`, '', `Loja: ${d.loja}`, '', `Período: ${d.rotA}`, '', `Competência: ${regra}`],
+    [`${rows.length} lançamento(s), do maior para o menor valor`],
+    [],
+    ['Loja', 'Competência', 'Vencimento', 'Pagamento', 'Lançado em', 'Fornecedor', 'Histórico', 'Nº documento', 'Tipo doc.', 'Situação', 'Valor (R$)', 'Juros pagos (R$)'],
+  ];
+  let total = 0, totalJuros = 0;
+  rows.forEach(r => {
+    const v = r2(r.valor), j = r2(r.juros);
+    total += v; totalJuros += j;
+    aoa.push([r.loja || '', comp(r.competencia), data(r.vencimento), data(r.pagamento), data(r.emissao),
+      r.fornecedor || '', r.historico || '', r.numero_documento || '', r.tipo_documento || '', r.situacao || '', v, j]);
+  });
+  aoa.push(['Total', '', '', '', '', '', '', '', '', '', Math.round(total * 100) / 100, Math.round(totalJuros * 100) / 100]);
+  return aoa;
+}
 // DRE_EXPORT_FIM
+
+async function dreBaixarLancamentos(linha, categoria, botao) {
+  if (!dreUltimo) return;
+  const { ini, fim, lojaId } = dreUltimo.periodo;
+  const textoOriginal = botao ? botao.textContent : '';
+  if (botao) { botao.disabled = true; botao.textContent = '…'; }
+  try {
+    const rows = await callRpc('fn_dre_lancamentos', {
+      p_mes_inicio: ini, p_mes_fim: fim, p_loja_id: lojaId, p_linha_dre: linha, p_categoria: categoria,
+    }, false);
+    if (!rows.length) { showToast('Nenhum lançamento encontrado nesta categoria.', 'error'); return; }
+    const aoa = dreMontarAoaLancamentos(dreUltimo, categoria, linha, rows);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const ultima = aoa.length - 1;          // linha do total (índice 0)
+    for (let r = 5; r <= ultima; r++) {
+      if (r < ultima) [2, 3, 4].forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && typeof cell.v === 'number') cell.z = 'dd/mm/yyyy'; });
+      [10, 11].forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && typeof cell.v === 'number') cell.z = '#,##0.00'; });
+    }
+    // Total como fórmula (recalcula se o Bruno apagar ou filtrar linhas)
+    if (ultima > 5) {
+      ws[XLSX.utils.encode_cell({ r: ultima, c: 10 })] = { t: 'n', v: aoa[ultima][10], f: `SUM(K6:K${ultima})`, z: '#,##0.00' };
+      ws[XLSX.utils.encode_cell({ r: ultima, c: 11 })] = { t: 'n', v: aoa[ultima][11], f: `SUM(L6:L${ultima})`, z: '#,##0.00' };
+    }
+    ws['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 34 }, { wch: 44 }, { wch: 16 }, { wch: 10 }, { wch: 11 }, { wch: 14 }, { wch: 14 }];
+    ws['!autofilter'] = { ref: `A5:L${ultima}` };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Lançamentos');
+    const limpo = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+    XLSX.writeFile(wb, `DRE_lancamentos_${limpo(categoria)}_${limpo(dreUltimo.rotA)}.xlsx`);
+    showToast(`${rows.length} lançamento(s) baixados.`, 'success');
+  } catch (e) {
+    console.error('dreBaixarLancamentos', e);
+    showToast('Erro ao baixar os lançamentos.', 'error');
+  } finally {
+    if (botao) { botao.disabled = false; botao.textContent = textoOriginal; }
+  }
+}
 
 function dreNomeArquivo(ext) {
   const d = dreUltimo;
