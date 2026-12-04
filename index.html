@@ -801,6 +801,11 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
         <span class="filter-label" style="margin-left:8px">Ordenar por:</span>
         <button class="apply-btn active" id="detalheSortHora" onclick="setDetalheOrdenacao('horario')">🕐 Horário</button>
         <button class="apply-btn" id="detalheSortValor" onclick="setDetalheOrdenacao('valor')">💰 Valor</button>
+        <label class="fin-toggle-label" style="margin-left:12px" title="Ligada: só vendas com cliente cadastrado · Desligada: todas as vendas">
+          <input type="checkbox" id="detalheSoClientesToggle" onchange="renderDetalheVendasList()">
+          <span class="fin-toggle-track"></span>
+          <span>Só vendas com cliente</span>
+        </label>
       </div>
       <div id="detalheVendasList"></div>
     </div>
@@ -2982,14 +2987,18 @@ function renderDetalheVendasList() {
   const listEl = document.getElementById('detalheVendasList');
   if (!listEl) return;
 
-  const vendas = [...detalheVendasCache].sort((a, b) => {
+  // Chave "Só vendas com cliente": filtra a lista já carregada, sem buscar de novo.
+  const soClientes = !!document.getElementById('detalheSoClientesToggle')?.checked;
+  const vendas = detalheVendasCache.filter(v => !soClientes || v.cliente).sort((a, b) => {
     if (detalheVendasOrdenacao === 'valor') return b.valor - a.valor;
     const cmp = (a.hora || '').localeCompare(b.hora || '');
     return detalheVendasHoraDirecao === 'asc' ? cmp : -cmp;
   });
 
   if (!vendas.length) {
-    listEl.innerHTML = '<div class="empty"><div class="empty-icon">🧾</div>Nenhuma venda encontrada nesta data.</div>';
+    listEl.innerHTML = soClientes && detalheVendasCache.length
+      ? '<div class="empty"><div class="empty-icon">👤</div>Nenhuma venda com cliente cadastrado nesta data.</div>'
+      : '<div class="empty"><div class="empty-icon">🧾</div>Nenhuma venda encontrada nesta data.</div>';
     return;
   }
 
