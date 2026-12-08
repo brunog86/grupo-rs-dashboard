@@ -3172,7 +3172,7 @@ function renderDiario() {
     },
     options: {
       ...chartDefaults,
-      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
+      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
     }
   });
@@ -3482,7 +3482,7 @@ async function renderMensalLeve() {
   charts['mensalFat'] = new Chart(ctxMF, {
     type: 'doughnut',
     data: { labels: lojasSort, datasets: [{ data: lojasSort.map(l => byLoja[l].fat), backgroundColor: colors, borderWidth: 0, hoverOffset: 8 }] },
-    options: { plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } }, tooltip: chartDefaults.plugins.tooltip }, cutout: '65%' }
+    options: { plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } }, tooltip: chartDefaults.plugins.tooltip }, cutout: '65%' }
   });
 
   const ctxMT = document.getElementById('chartMensalTicket').getContext('2d');
@@ -3524,7 +3524,7 @@ async function renderMensalLeve() {
     options: {
       maintainAspectRatio: false, // sem isso o Chart.js usa um aspect-ratio fixo e não preenche a largura toda do card
       ...chartDefaults,
-      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
+      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
     }
   });
@@ -3557,10 +3557,10 @@ async function renderMensalLeve() {
       ...chartDefaults,
       plugins: {
         ...chartDefaults.plugins,
-        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
+        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
         tooltip: { ...(chartDefaults.plugins && chartDefaults.plugins.tooltip), callbacks: { label: c => `${c.dataset.label}: ${fmtNum(c.raw)} venda${c.raw === 1 ? '' : 's'}` } }
       },
-      scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, beginAtZero: true, ticks: { ...chartDefaults.scales.y.ticks, precision: 0 } } }
+      scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, beginAtZero: true, ticks: { ...chartDefaults.scales.y.ticks, precision: 0, callback: v => fmtNum(v) } } }
     }
   });
 
@@ -3586,7 +3586,7 @@ async function renderMensalLeve() {
       ...chartDefaults,
       plugins: {
         ...chartDefaults.plugins,
-        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
+        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
         tooltip: { ...(chartDefaults.plugins && chartDefaults.plugins.tooltip), callbacks: { label: c => `${c.dataset.label}: ${c.raw == null ? '—' : fmt(c.raw)}` } }
       },
       scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, beginAtZero: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmt(v) } } }
@@ -3618,7 +3618,7 @@ async function renderMensalLeve() {
     options: {
       maintainAspectRatio: false, // sem isso o Chart.js usa um aspect-ratio fixo e não preenche a largura toda do card
       ...chartDefaults,
-      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
+      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
     }
   });
@@ -3728,7 +3728,7 @@ function renderMensal() {
   charts['mensalFat'] = new Chart(ctxMF, {
     type: 'doughnut',
     data: { labels: lojasSort, datasets: [{ data: lojasSort.map(l => byLoja[l].fat), backgroundColor: colors, borderWidth: 0, hoverOffset: 8 }] },
-    options: { plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } }, tooltip: chartDefaults.plugins.tooltip }, cutout: '65%' }
+    options: { plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } }, tooltip: chartDefaults.plugins.tooltip }, cutout: '65%' }
   });
 
   const ctxMT = document.getElementById('chartMensalTicket').getContext('2d');
@@ -3769,7 +3769,7 @@ function renderMensal() {
     },
     options: {
       ...chartDefaults,
-      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
+      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
     }
   });
@@ -3800,7 +3800,7 @@ function renderMensal() {
     },
     options: {
       ...chartDefaults,
-      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
+      plugins: { ...chartDefaults.plugins, legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } } },
       scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, ticks: { ...chartDefaults.scales.y.ticks, callback: v => fmtK(v) } } }
     }
   });
@@ -4165,7 +4165,7 @@ async function renderVendedoresLeve() {
       labels: top10.map(([n]) => n),
       datasets: [{ data: top10.map(([,d]) => d.fat), backgroundColor: top10.map(([,d]) => { const loja = [...d.lojas][0]; return lojaColorMap[loja] || '#4F7EFF'; }), borderRadius: 6, borderSkipped: false }]
     },
-    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmtK(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'DM Sans', size: 12 } }, grid: { display: false } } } }
+    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmtK(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 12 } }, grid: { display: false } } } }
   });
 
   const ctxVT = document.getElementById('chartVendTicket').getContext('2d');
@@ -4175,7 +4175,7 @@ async function renderVendedoresLeve() {
       labels: top10.map(([n]) => n),
       datasets: [{ data: top10.map(([,d]) => d.qty > 0 ? d.fat / d.qty : 0), backgroundColor: top10.map(([,d]) => { const loja = [...d.lojas][0]; return (lojaColorMap[loja] || '#4F7EFF') + 'AA'; }), borderRadius: 6, borderSkipped: false }]
     },
-    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmt(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'DM Sans', size: 12 } }, grid: { display: false } } } }
+    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmt(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 12 } }, grid: { display: false } } } }
   });
 
   const list = document.getElementById('rankingList');
@@ -4442,7 +4442,7 @@ function renderVendedores() {
       labels: top10.map(([n]) => n),
       datasets: [{ data: top10.map(([,d]) => d.fat), backgroundColor: top10.map(([,d]) => { const loja = [...d.lojas][0]; return lojaColorMap[loja] || '#4F7EFF'; }), borderRadius: 6, borderSkipped: false }]
     },
-    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmtK(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'DM Sans', size: 12 } }, grid: { display: false } } } }
+    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmtK(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 12 } }, grid: { display: false } } } }
   });
 
   const ctxVT = document.getElementById('chartVendTicket').getContext('2d');
@@ -4452,7 +4452,7 @@ function renderVendedores() {
       labels: top10.map(([n]) => n),
       datasets: [{ data: top10.map(([,d]) => d.qty > 0 ? d.fat / d.qty : 0), backgroundColor: top10.map(([,d]) => { const loja = [...d.lojas][0]; return (lojaColorMap[loja] || '#4F7EFF') + 'AA'; }), borderRadius: 6, borderSkipped: false }]
     },
-    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmt(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'DM Sans', size: 12 } }, grid: { display: false } } } }
+    options: { indexAxis: 'y', ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, ticks: { ...chartDefaults.scales.x.ticks, callback: v => fmt(v) } }, y: { ...chartDefaults.scales.y, ticks: { color: '#8B90A4', font: { family: 'Plus Jakarta Sans', size: 12 } }, grid: { display: false } } } }
   });
 
   const list = document.getElementById('rankingList');
