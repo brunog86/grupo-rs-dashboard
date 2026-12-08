@@ -8098,20 +8098,35 @@ function renderBuscaBarrasEstoque(barras, rows) {
     return;
   }
 
+  // Totais da busca: somas de entrada/saída/saldo; na coluna "Última entrada"
+  // vai o custo unitário médio de entrada (valor total ÷ qtd total) e na
+  // coluna "Venda unit. média" o preço médio de venda geral (saída R$ ÷ qtd).
+  const num = v => parseFloat(v) || 0;
+  const tot = rows.reduce((t, r) => {
+    t.eq += num(r.entrada_qtd); t.ev += num(r.entrada_valor);
+    t.sq += num(r.saida_qtd);   t.sv += num(r.saida_valor);
+    t.saldo += num(r.saldo_qtd);
+    return t;
+  }, { eq: 0, ev: 0, sq: 0, sv: 0, saldo: 0 });
+  const custoMedio = tot.eq > 0 ? tot.ev / tot.eq : null;
+  const vendaMedia = tot.sq > 0 ? tot.sv / tot.sq : null;
+  const gridCols = 'grid-template-columns:1.4fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr';
+
   el.innerHTML = `
     <div class="section-title" style="margin-top:0">Resultado — código de barras ${escapeHtmlLpub(barras)} (todo o período, sem limite de itens)</div>
     <div class="ranking-card">
-      <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr 1fr 1fr;gap:10px;padding:10px 14px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)">
+      <div style="display:grid;${gridCols};gap:10px;padding:10px 14px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)">
         <div>Loja / Produto</div>
         <div style="text-align:right">Entrada (qtd)</div>
         <div style="text-align:right">Entrada (R$)</div>
         <div style="text-align:right">Última entrada</div>
         <div style="text-align:right">Saída (qtd)</div>
         <div style="text-align:right">Saída (R$)</div>
+        <div style="text-align:right">Venda unit. média</div>
         <div style="text-align:right">Saldo (qtd)</div>
       </div>
       ${rows.map(r => `
-        <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr 1fr 1fr;gap:10px;padding:9px 14px;align-items:center;border-bottom:1px solid var(--border)">
+        <div style="display:grid;${gridCols};gap:10px;padding:9px 14px;align-items:center;border-bottom:1px solid var(--border)">
           <div>
             <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtmlLpub(r.loja_nome)}</div>
             <div style="font-size:11px;color:var(--text2)">${escapeHtmlLpub(r.produto || '')}</div>
@@ -8121,9 +8136,23 @@ function renderBuscaBarrasEstoque(barras, rows) {
           <div style="text-align:right;font-size:12px;color:var(--text2)">${r.ultima_entrada ? new Date(r.ultima_entrada + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</div>
           <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(r.saida_qtd)}</div>
           <div style="text-align:right;font-size:13px;color:var(--text)">${fmt(r.saida_valor)}</div>
+          <div style="text-align:right;font-size:13px;color:var(--text)">${num(r.saida_qtd) > 0 ? fmt(num(r.saida_valor) / num(r.saida_qtd)) : '—'}</div>
           <div style="text-align:right;font-size:13px;font-weight:700;color:${r.saldo_qtd < 0 ? 'var(--red)' : 'var(--text)'}">${fmtNum(r.saldo_qtd)}</div>
         </div>
       `).join('')}
+      <div style="display:grid;${gridCols};gap:10px;padding:11px 14px;align-items:center;background:var(--bg3);font-weight:700">
+        <div style="font-size:13px;color:var(--text);text-transform:uppercase;letter-spacing:.03em">Total</div>
+        <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(tot.eq)}</div>
+        <div style="text-align:right;font-size:13px;color:var(--text)">${fmt(tot.ev)}</div>
+        <div style="text-align:right;font-size:13px;color:var(--text)" title="Custo unitário médio de entrada = Entrada (R$) ÷ Entrada (qtd)">
+          <div style="font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.03em">Custo unit. médio</div>
+          ${custoMedio !== null ? fmt(custoMedio) : '—'}
+        </div>
+        <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(tot.sq)}</div>
+        <div style="text-align:right;font-size:13px;color:var(--text)">${fmt(tot.sv)}</div>
+        <div style="text-align:right;font-size:13px;color:var(--text)" title="Venda unitária média geral = Saída (R$) ÷ Saída (qtd)">${vendaMedia !== null ? fmt(vendaMedia) : '—'}</div>
+        <div style="text-align:right;font-size:13px;color:${tot.saldo < 0 ? 'var(--red)' : 'var(--text)'}">${fmtNum(tot.saldo)}</div>
+      </div>
     </div>
   `;
 }
