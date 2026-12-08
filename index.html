@@ -854,6 +854,10 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
           <div class="chart-wrap tall"><canvas id="chartMensalDiaLoja"></canvas></div>
         </div>
         <div class="chart-card full">
+          <div class="chart-title">Vendas por dia — por loja</div>
+          <div class="chart-wrap tall"><canvas id="chartMensalVendasDiaLoja"></canvas></div>
+        </div>
+        <div class="chart-card full">
           <div class="chart-title">Ticket médio por dia — por loja</div>
           <div class="chart-wrap tall"><canvas id="chartMensalTicketDiaLoja"></canvas></div>
         </div>
@@ -3472,7 +3476,7 @@ async function renderMensalLeve() {
   const lojasSort = comDados.map(r => r.loja).sort((a,b) => byLoja[b].fat - byLoja[a].fat);
   const colors = lojasSort.map(l => lojaColorMap[l] || '#4F7EFF');
 
-  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja');
+  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja'); destroyChart('mensalVendasDiaLoja');
 
   const ctxMF = document.getElementById('chartMensalFat').getContext('2d');
   charts['mensalFat'] = new Chart(ctxMF, {
@@ -3532,6 +3536,34 @@ async function renderMensalLeve() {
   const qtdDiaByLoja = {};
   lojasSort.forEach(l => { qtdDiaByLoja[l] = {}; });
   diario.forEach(r => { if (qtdDiaByLoja[r.loja]) qtdDiaByLoja[r.loja][r.data] = (qtdDiaByLoja[r.loja][r.data] || 0) + (r.qty || 0); });
+  // Vendas (quantidade de vendas) por dia por loja — colunas empilhadas,
+  // mesmo modelo do "Faturamento por dia — por loja".
+  const ctxVDL = document.getElementById('chartMensalVendasDiaLoja').getContext('2d');
+  charts['mensalVendasDiaLoja'] = new Chart(ctxVDL, {
+    type: 'bar',
+    data: {
+      labels: diasLabels,
+      datasets: lojasSort.map((l, i) => ({
+        label: l,
+        data: diasSort.map(d => qtdDiaByLoja[l][d] || 0),
+        backgroundColor: colors[i],
+        borderRadius: i === lojasSort.length - 1 ? 4 : 0,
+        borderSkipped: false,
+        stack: 'vendas'
+      }))
+    },
+    options: {
+      maintainAspectRatio: false,
+      ...chartDefaults,
+      plugins: {
+        ...chartDefaults.plugins,
+        legend: { display: true, position: 'bottom', labels: { color: '#8B90A4', font: { family: 'DM Sans', size: 11 }, padding: 12, boxWidth: 10, boxHeight: 10 } },
+        tooltip: { ...(chartDefaults.plugins && chartDefaults.plugins.tooltip), callbacks: { label: c => `${c.dataset.label}: ${fmtNum(c.raw)} venda${c.raw === 1 ? '' : 's'}` } }
+      },
+      scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true, beginAtZero: true, ticks: { ...chartDefaults.scales.y.ticks, precision: 0 } } }
+    }
+  });
+
   const ctxTDL = document.getElementById('chartMensalTicketDiaLoja').getContext('2d');
   charts['mensalTicketDiaLoja'] = new Chart(ctxTDL, {
     type: 'bar',
@@ -3690,7 +3722,7 @@ function renderMensal() {
   const lojasSort = lojas.sort((a,b) => byLoja[b].fat - byLoja[a].fat);
   const colors = lojasSort.map(l => lojaColorMap[l] || '#4F7EFF');
 
-  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja');
+  destroyChart('mensalFat'); destroyChart('mensalTicket'); destroyChart('mensalEv'); destroyChart('mensalHora'); destroyChart('mensalDiaLoja'); destroyChart('mensalTicketDiaLoja'); destroyChart('mensalVendasDiaLoja');
 
   const ctxMF = document.getElementById('chartMensalFat').getContext('2d');
   charts['mensalFat'] = new Chart(ctxMF, {
