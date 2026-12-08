@@ -1123,7 +1123,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
           onkeydown="if(event.key==='Enter'){event.preventDefault();buscarEstoquePorBarras();}">
         <button class="apply-btn" onclick="buscarEstoquePorBarras()">🔍 Buscar</button>
         <button class="apply-btn" onclick="limparBuscaBarrasEstoque()" style="display:none" id="estBuscaBarrasLimparBtn">✕ Limpar busca</button>
-        <label class="fin-toggle-label" style="margin-left:8px" title="Ligada: saídas de cada loja contadas a partir da última entrada até hoje (loja sem entrada usa o período completo) · Desligada: período completo">
+        <label class="fin-toggle-label" style="margin-left:8px" title="Ligada: por loja, entrada da última compra, saídas desde ela até hoje e o saldo que resta (loja sem entrada usa o período completo) · Desligada: período completo">
           <input type="checkbox" id="estSaidaDesdeEntradaToggle" onchange="onToggleSaidaDesdeEntrada()">
           <span class="fin-toggle-track"></span>
           <span>Saídas desde a última entrada</span>
@@ -8102,27 +8102,24 @@ async function renderBuscaBarrasEstoque(barras, rowsOriginais) {
   document.getElementById('estBuscaBarrasLimparBtn').style.display = 'inline-flex';
   el.style.display = 'block';
 
-  // Chave "Saídas desde a última entrada": para cada loja com data de última
-  // entrada, refaz a saída (qtd e R$) da data da última entrada até hoje.
-  // Loja sem última entrada continua com o período completo. Entradas e
-  // saldo não mudam (o saldo é sempre do período completo).
-  const desdeEntrada = !!document.getElementById('estSaidaDesdeEntradaToggle')?.checked;
+  // Chave "Saídas desde a última entrada" (fn_buscar_entrada_saida_desde_ultima):
+  // por loja, entrada = o que entrou na data da última entrada; saída = o que
+  // vendeu dessa data até hoje; saldo = entrada − saída. Loja sem entrada usa
+  // o período completo. Chave desligada = período completo (busca original).
+  let desdeEntrada = !!document.getElementById('estSaidaDesdeEntradaToggle')?.checked;
   let rows = rowsOriginais;
   if (desdeEntrada && rowsOriginais.length) {
-    el.innerHTML = '<div style="color:var(--text2);padding:12px 0;font-size:13px">Recalculando saídas desde a última entrada...</div>';
-    const h = new Date();
-    const hojeStr = `${h.getFullYear()}-${String(h.getMonth()+1).padStart(2,'0')}-${String(h.getDate()).padStart(2,'0')}`;
-    rows = await Promise.all(rowsOriginais.map(async r => {
-      if (!r.ultima_entrada) return { ...r, _saidaDesde: null };
-      try {
-        const vendas = await buscarProdutoPorLoja(barras, r.produto, r.ultima_entrada, hojeStr, r.loja_nome);
-        const v = vendas.find(x => x.loja === r.loja_nome) || { qty: 0, fat: 0 };
-        return { ...r, saida_qtd: v.qty || 0, saida_valor: v.fat || 0, _saidaDesde: r.ultima_entrada };
-      } catch (e) {
-        console.error('[estoque] erro ao recalcular saída desde a última entrada:', e);
-        return { ...r, _saidaDesde: null };
-      }
-    }));
+    el.innerHTML = '<div style="color:var(--text2);padding:12px 0;font-size:13px">Calculando desde a última entrada...</div>';
+    try {
+      const lojaFil = document.getElementById('estLojaFilter')?.value || '';
+      const r2 = await callRpc('fn_buscar_entrada_saida_desde_ultima', { p_barras: barras, p_loja_id: lojaIdPorNome(lojaFil) }, false);
+      rows = r2.map(r => ({ ...r, _saidaDesde: r.ultima_entrada || null }));
+    } catch (e) {
+      console.error('[estoque] erro na busca desde a última entrada:', e);
+      showToast('Não foi possível calcular desde a última entrada (o SQL estoque_desde_ultima_entrada.sql já foi rodado?). Mostrando o período completo.', 'error');
+      desdeEntrada = false;
+      rows = rowsOriginais;
+    }
   }
 
   if (!rows.length) {
@@ -8149,7 +8146,7 @@ async function renderBuscaBarrasEstoque(barras, rowsOriginais) {
   const gridCols = 'grid-template-columns:1.4fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr';
 
   el.innerHTML = `
-    <div class="section-title" style="margin-top:0">Resultado — código de barras ${escapeHtmlLpub(barras)} (${desdeEntrada ? 'saídas desde a última entrada de cada loja; entradas e saldo no período completo' : 'todo o período, sem limite de itens'})</div>
+    <div class="section-title" style="margin-top:0">Resultado — código de barras ${escapeHtmlLpub(barras)} (${desdeEntrada ? 'desde a última entrada de cada loja: entrada da última compra, saídas até hoje e o que resta dela' : 'todo o período, sem limite de itens'})</div>
     <div class="ranking-card">
       <div style="display:grid;${gridCols};gap:10px;padding:10px 14px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border)">
         <div>Loja / Produto</div>
@@ -8167,7 +8164,7 @@ async function renderBuscaBarrasEstoque(barras, rowsOriginais) {
             <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtmlLpub(r.loja_nome)}</div>
             <div style="font-size:11px;color:var(--text2)">${escapeHtmlLpub(r.produto || '')}</div>
           </div>
-          <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(r.entrada_qtd)}</div>
+          <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(r.entrada_qtd)}${desdeEntrada ? `<div style="font-size:10px;color:var(--text3)">${r._saidaDesde ? 'só a última entrada' : 'sem entrada'}</div>` : ''}</div>
           <div style="text-align:right;font-size:13px;color:var(--text)">${fmt(r.entrada_valor)}</div>
           <div style="text-align:right;font-size:12px;color:var(--text2)">${r.ultima_entrada ? new Date(r.ultima_entrada + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</div>
           <div style="text-align:right;font-size:13px;color:var(--text)">${fmtNum(r.saida_qtd)}${desdeEntrada ? `<div style="font-size:10px;color:var(--text3)">${r._saidaDesde ? 'desde ' + new Date(r._saidaDesde + 'T00:00:00').toLocaleDateString('pt-BR') : 'período completo'}</div>` : ''}</div>
