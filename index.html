@@ -11880,8 +11880,15 @@ async function exportRankingPDF(tipo) {
     pdf.setFontSize(8); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(107, 117, 148);
     pdf.text('#',       margin + 4,        hy, { align: 'center' });
     pdf.text('NOME',    margin + 12,        hy);
-    pdf.text('FAT.',    pageW - margin - 58, hy, { align: 'right' });
-    pdf.text('QTD',     pageW - margin - 36, hy, { align: 'right' });
+    // No ranking por quantidade as colunas vêm na ordem QTD, FAT. (mesmas
+    // posições dos valores de cada linha).
+    if (isByQty) {
+      pdf.text('QTD',   pageW - margin - 54, hy, { align: 'right' });
+      pdf.text('FAT.',  pageW - margin - 26, hy, { align: 'right' });
+    } else {
+      pdf.text('FAT.',  pageW - margin - 58, hy, { align: 'right' });
+      pdf.text('QTD',   pageW - margin - 36, hy, { align: 'right' });
+    }
     pdf.text('P. MÉDIO',pageW - margin,      hy, { align: 'right' });
   };
 
@@ -11900,7 +11907,7 @@ async function exportRankingPDF(tipo) {
 
   items.forEach(([name, d], i) => {
     // New page if needed — check before rendering
-    const hasMarcaCheck = tipo === 'produtos' && d.marca && d.marca !== 'SEM IDENTIF';
+    const hasMarcaCheck = (tipo === 'produtos' || tipo === 'produtosQty') && d.marca && d.marca !== 'SEM IDENTIF';
     const rowTotalHCheck = 13 + (hasMarcaCheck ? 4 : 0);
     if (y + rowTotalHCheck > pageH - 14) {
       drawFooter(pageNum, '?');
@@ -11912,7 +11919,7 @@ async function exportRankingPDF(tipo) {
 
     const ticket   = d.qty > 0 ? d.fat / d.qty : 0;
     const isOdd    = i % 2 === 0;
-    const hasMarca = tipo === 'produtos' && d.marca && d.marca !== 'SEM IDENTIF';
+    const hasMarca = (tipo === 'produtos' || tipo === 'produtosQty') && d.marca && d.marca !== 'SEM IDENTIF';
     const rowTotalH = 13 + (hasMarca ? 4 : 0); // name row + bar row + optional marca
 
     // Alternating row bg
@@ -11980,9 +11987,9 @@ async function exportRankingPDF(tipo) {
   pdf.roundedRect(margin, y, usableW, 14, 2, 2, 'S');
   pdf.setFontSize(9); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(249, 115, 22);
   pdf.text(`Total (Top ${items.length})`, margin + 4, y + 9);
-  pdf.text(fmt(totalFat), pageW - margin - 58, y + 9, { align: 'right' });
+  pdf.text(isByQty ? fmtNum(totalQty) + ' un' : fmt(totalFat), pageW - margin - (isByQty ? 54 : 58), y + 9, { align: 'right' });
   pdf.setTextColor(15, 21, 35); pdf.setFont('helvetica', 'normal');
-  pdf.text(fmtNum(totalQty) + ' un', pageW - margin - 36, y + 9, { align: 'right' });
+  pdf.text(isByQty ? fmt(totalFat) : fmtNum(totalQty) + ' un', pageW - margin - (isByQty ? 26 : 36), y + 9, { align: 'right' });
 
   // Fix page footers
   const totalPages = pdf.internal.getNumberOfPages();
