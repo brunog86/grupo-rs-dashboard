@@ -631,7 +631,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
 </div>
 
 <!-- ════════════════ TELA DE CARREGAMENTO DE DADOS ════════════════ -->
-<div id="dataLoadingScreen" style="display:none;position:fixed;inset:0;z-index:1900;background:linear-gradient(135deg, #0F1523 0%, #1C2030 100%);display:flex;align-items:center;justify-content:center;">
+<div id="dataLoadingScreen" style="display:none;position:fixed;inset:0;z-index:1900;background:linear-gradient(135deg, #0F1523 0%, #1C2030 100%);align-items:center;justify-content:center;">
   <div style="background:var(--bg2);border-radius:16px;padding:40px 44px;width:420px;box-shadow:0 20px 60px rgba(0,0,0,0.3);text-align:center;">
     <div style="font-weight:800;font-size:22px;margin-bottom:6px;">Grupo <span style="color:var(--orange)">RS</span></div>
     <div style="font-size:13px;color:var(--text2);margin-bottom:24px;">Carregando dados do servidor...</div>
@@ -2353,6 +2353,7 @@ async function salvarNovaSenha() {
 sb.auth.onAuthStateChange((event) => {
   if (event === 'PASSWORD_RECOVERY') {
     document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('dataLoadingScreen').style.display = 'none';
     document.getElementById('novaSenhaModal').classList.add('show');
   }
 });
@@ -2362,6 +2363,7 @@ async function verificarSessaoExistente() {
   const { data } = await sb.auth.getSession();
   if (precisaCriarSenha(data?.session?.user)) {
     document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('dataLoadingScreen').style.display = 'none';
     document.getElementById('novaSenhaModal').classList.add('show');
     return;
   }
