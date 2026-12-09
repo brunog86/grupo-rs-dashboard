@@ -2044,7 +2044,13 @@ const lembrarAtivo = localStorage.getItem(LEMBRAR_LOGIN_KEY) === '1';
 // Link de convite (e-mail "Você foi convidado"): a pessoa chega aqui já logada,
 // mas ainda sem senha — guardamos isso antes do Supabase limpar a URL, para
 // abrir a tela de criar senha em vez de entrar direto no painel.
-const conviteNaUrl = /type=invite/.test(window.location.hash || '');
+const conviteNaUrl = /type=invite/.test((window.location.hash || '') + (window.location.search || ''));
+// Usuário convidado que ainda não criou a senha: tem data de convite (invited_at)
+// e ainda não tem a marca "senha_criada" (gravada ao salvar a senha).
+function precisaCriarSenha(user) {
+  if (!user) return false;
+  return conviteNaUrl || (!!user.invited_at && !user.user_metadata?.senha_criada);
+}
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { storage: lembrarAtivo ? window.localStorage : window.sessionStorage }
 });
@@ -2097,6 +2103,10 @@ async function fazerLogin() {
     if (error) throw error;
 
     currentUser = data.user;
+    // Entrou com senha: então já tem senha. Garante a marca para não pedir de novo.
+    if (currentUser?.invited_at && !currentUser.user_metadata?.senha_criada) {
+      try { await sb.auth.updateUser({ data: { senha_criada: true } }); } catch (_) {}
+    }
     await carregarPerfilUsuario();
 
     if (!currentPerfil || !currentPerfil.ativo) {
@@ -2321,7 +2331,7 @@ async function salvarNovaSenha() {
 
   btn.disabled = true;
   try {
-    const { error } = await sb.auth.updateUser({ password: senha });
+    const { error } = await sb.auth.updateUser({ password: senha, data: { senha_criada: true } });
     if (error) throw error;
     msg.textContent = 'Senha atualizada! Redirecionando...';
     msg.style.color = 'var(--green)';
@@ -2350,7 +2360,7 @@ sb.auth.onAuthStateChange((event) => {
 // ── Verifica sessão existente ao carregar a página ──────────────────────────
 async function verificarSessaoExistente() {
   const { data } = await sb.auth.getSession();
-  if (conviteNaUrl && data?.session?.user) {
+  if (precisaCriarSenha(data?.session?.user)) {
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('novaSenhaModal').classList.add('show');
     return;
