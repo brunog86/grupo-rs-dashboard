@@ -617,7 +617,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
     </p>
     <div class="modal-field">
       <label>Nova senha</label>
-      <input type="password" id="novaSenhaInput" placeholder="Mínimo 6 caracteres">
+      <input type="password" id="novaSenhaInput" placeholder="Mínimo 8 caracteres">
     </div>
     <div class="modal-field">
       <label>Confirmar nova senha</label>
@@ -655,8 +655,9 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
       <input type="email" id="modalEmail" placeholder="email@exemplo.com">
     </div>
     <div class="modal-field" id="modalSenhaField">
-      <label>Senha provisória</label>
-      <input type="password" id="modalSenha" placeholder="Mínimo 6 caracteres">
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.5;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;">
+        ✉️ Ao salvar, a pessoa recebe um <strong>convite por e-mail</strong> e cria a própria senha pelo link. Nenhuma senha passa pelo administrador.
+      </div>
     </div>
     <div class="modal-field">
       <label>Papel</label>
@@ -672,7 +673,7 @@ body { background: var(--bg); color: var(--text); font-family: 'Plus Jakarta San
       <div class="loja-checkbox-list" id="modalLojasList"></div>
     </div>
     <div class="modal-field" id="modalAbasField">
-      <label>Abas liberadas <span style="font-weight:400;color:var(--text2);font-size:11.5px;">(nenhuma marcada = todas liberadas)</span></label>
+      <label>Abas liberadas <span style="font-weight:400;color:var(--text2);font-size:11.5px;">(marque ao menos uma — a pessoa só vê as abas marcadas)</span></label>
       <div class="loja-checkbox-list" id="modalAbasList"></div>
     </div>
     <div class="modal-actions">
@@ -2040,6 +2041,10 @@ const SUPABASE_KEY = 'sb_publishable_GMYVzSmQNzMe9CkRqJdxKA_pth_DdYP';
 // localStorage (só a preferência on/off, não a sessão nem a senha).
 const LEMBRAR_LOGIN_KEY = 'grs_lembrar_login';
 const lembrarAtivo = localStorage.getItem(LEMBRAR_LOGIN_KEY) === '1';
+// Link de convite (e-mail "Você foi convidado"): a pessoa chega aqui já logada,
+// mas ainda sem senha — guardamos isso antes do Supabase limpar a URL, para
+// abrir a tela de criar senha em vez de entrar direto no painel.
+const conviteNaUrl = /type=invite/.test(window.location.hash || '');
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { storage: lembrarAtivo ? window.localStorage : window.sessionStorage }
 });
@@ -2169,6 +2174,14 @@ async function iniciarAposLogin() {
     try {
       const { data: abasPermitidasData } = await sb.from('perfis_abas').select('aba').eq('perfil_id', currentUser.id);
       const abasPermitidas = (abasPermitidasData || []).map(r => r.aba);
+      // Regra (09/12/2026): quem não é admin só vê as abas marcadas. Nenhuma
+      // marcada = nenhuma aba (o banco também bloqueia os dados).
+      abasPermitidasUsuario = abasPermitidas;
+      if (abasPermitidas.length === 0) {
+        ABAS_CONTROLAVEIS.forEach(a => { const b = document.getElementById(a.idBtn); if (b) b.style.display = 'none'; });
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        showToast('Nenhuma aba liberada para o seu usuário. Fale com o administrador.', 'error');
+      }
       if (abasPermitidas.length > 0) {
         abasPermitidasUsuario = abasPermitidas; // usado por switchTab() para bloquear navegação não autorizada
         let primeiraPermitidaId = null;
@@ -2225,7 +2238,9 @@ async function iniciarAposLogin() {
   atualizarProgressoCarregamento(100, 'Pronto!');
   document.getElementById('dataLoadingScreen').style.display = 'none';
 
-  const temDados = temAlgumaVenda;
+  // Usuário com abas restritas pode não ter acesso direto à tabela de vendas;
+  // os meses disponíveis também indicam que o servidor tem dados.
+  const temDados = temAlgumaVenda || (mesesResult || []).length > 0;
 
   if (temDados) {
     document.getElementById('uploadZone').style.display = 'none';
@@ -2291,8 +2306,8 @@ async function salvarNovaSenha() {
   const msg = document.getElementById('novaSenhaMsg');
   const btn = document.getElementById('novaSenhaBtn');
 
-  if (!senha || senha.length < 6) {
-    msg.textContent = 'A senha precisa ter ao menos 6 caracteres.';
+  if (!senha || senha.length < 8) {
+    msg.textContent = 'A senha precisa ter ao menos 8 caracteres.';
     msg.style.color = 'var(--red)';
     msg.style.display = 'block';
     return;
@@ -2335,6 +2350,11 @@ sb.auth.onAuthStateChange((event) => {
 // ── Verifica sessão existente ao carregar a página ──────────────────────────
 async function verificarSessaoExistente() {
   const { data } = await sb.auth.getSession();
+  if (conviteNaUrl && data?.session?.user) {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('novaSenhaModal').classList.add('show');
+    return;
+  }
   if (data?.session?.user) {
     currentUser = data.session.user;
     await carregarPerfilUsuario();
@@ -2354,6 +2374,7 @@ async function verificarSessaoExistente() {
 // CONFIGURAÇÕES — GESTÃO DE USUÁRIOS (somente admin)
 // ════════════════════════════════════════════════════════════════════════════
 let usuarioEditandoId = null;
+let perfisListaCache = {}; // perfis da lista de usuários, por id (botão Editar)
 
 // Abas que podem ser restritas por usuário (visualizador/gerente). 'config'
 // fica de fora porque já é exclusiva de admin por outro mecanismo.
@@ -2387,14 +2408,13 @@ function abrirUserModal(perfil) {
   document.getElementById('modalEmail').value = perfil?.email || '';
   document.getElementById('modalEmail').disabled = !!perfil; // não permite editar e-mail de usuário existente
   document.getElementById('modalSenhaField').style.display = perfil ? 'none' : 'block';
-  document.getElementById('modalSenha').value = '';
   document.getElementById('modalPapel').value = perfil?.papel || 'visualizador';
   toggleLojasField();
 
   // Popula checkboxes de lojas
   const listEl = document.getElementById('modalLojasList');
   listEl.innerHTML = todasLojasCadastro.map(l =>
-    `<label class="loja-checkbox-item"><input type="checkbox" value="${l.id}" class="loja-check"> ${l.nome}</label>`
+    `<label class="loja-checkbox-item"><input type="checkbox" value="${escapeHtmlLpub(l.id)}" class="loja-check"> ${escapeHtmlLpub(l.nome)}</label>`
   ).join('');
 
   // Popula checkboxes de abas
@@ -2428,55 +2448,55 @@ function fecharUserModal() {
 
 async function salvarUsuario() {
   const nome  = document.getElementById('modalNome').value.trim();
-  const email = document.getElementById('modalEmail').value.trim();
-  const senha = document.getElementById('modalSenha').value;
+  const email = document.getElementById('modalEmail').value.trim().toLowerCase();
   const papel = document.getElementById('modalPapel').value;
   const lojaIds = [...document.querySelectorAll('.loja-check:checked')].map(cb => cb.value);
   const abaIds  = [...document.querySelectorAll('.aba-check:checked')].map(cb => cb.value);
 
   if (!nome || !email) { showToast('Preencha nome e e-mail.', 'error'); return; }
+  if (papel !== 'admin' && !abaIds.length)  { showToast('Marque ao menos uma aba.', 'error'); return; }
+  if (papel !== 'admin' && !lojaIds.length) { showToast('Marque ao menos uma loja.', 'error'); return; }
 
+  const btn = document.querySelector('#userModal .btn-confirmar');
+  if (btn) btn.disabled = true;
   try {
     if (usuarioEditandoId) {
-      // Atualiza perfil existente
+      // Atualiza perfil existente (o banco só permite isso para o admin)
       const { error } = await sb.from('perfis').update({ nome, papel }).eq('id', usuarioEditandoId);
       if (error) throw error;
 
-      // Atualiza permissões de loja: remove todas e reinsere
-      await sb.from('perfis_lojas').delete().eq('perfil_id', usuarioEditandoId);
+      // Lojas e abas: remove todas e grava de novo
+      const r1 = await sb.from('perfis_lojas').delete().eq('perfil_id', usuarioEditandoId);
+      if (r1.error) throw r1.error;
       if (papel !== 'admin' && lojaIds.length) {
-        await sb.from('perfis_lojas').insert(lojaIds.map(loja_id => ({ perfil_id: usuarioEditandoId, loja_id })));
+        const r2 = await sb.from('perfis_lojas').insert(lojaIds.map(loja_id => ({ perfil_id: usuarioEditandoId, loja_id })));
+        if (r2.error) throw r2.error;
       }
-
-      // Atualiza permissões de aba: remove todas e reinsere (nenhuma marcada = todas liberadas)
-      await sb.from('perfis_abas').delete().eq('perfil_id', usuarioEditandoId);
+      const r3 = await sb.from('perfis_abas').delete().eq('perfil_id', usuarioEditandoId);
+      if (r3.error) throw r3.error;
       if (papel !== 'admin' && abaIds.length) {
-        await sb.from('perfis_abas').insert(abaIds.map(aba => ({ perfil_id: usuarioEditandoId, aba })));
+        const r4 = await sb.from('perfis_abas').insert(abaIds.map(aba => ({ perfil_id: usuarioEditandoId, aba })));
+        if (r4.error) throw r4.error;
       }
       showToast('Usuário atualizado.', 'success');
 
     } else {
-      // Cria novo usuário via Auth — requer signUp (cria sessão temporária, mas RLS de perfis
-      // exige admin para inserir; usamos o fluxo de admin invite via signUp simplificado)
-      if (!senha || senha.length < 6) { showToast('Senha precisa ter ao menos 6 caracteres.', 'error'); return; }
-
-      const { data: signUpData, error: signUpError } = await sb.auth.signUp({ email, password: senha });
-      if (signUpError) throw signUpError;
-      const novoId = signUpData.user?.id;
-      if (!novoId) throw new Error('Não foi possível criar o usuário.');
-
-      const { error: perfilError } = await sb.from('perfis').insert({
-        id: novoId, nome, email, papel, ativo: true, criado_por: currentUser.id
+      // Novo usuário: a Edge Function "convidar-usuario" (no Supabase) confere
+      // se quem chama é admin, envia o convite por e-mail e grava perfil,
+      // lojas e abas. A chave de serviço nunca passa pelo navegador.
+      const { data, error } = await sb.functions.invoke('convidar-usuario', {
+        body: { nome, email, papel, lojas: lojaIds, abas: abaIds,
+                redirectTo: window.location.origin + window.location.pathname }
       });
-      if (perfilError) throw perfilError;
-
-      if (papel !== 'admin' && lojaIds.length) {
-        await sb.from('perfis_lojas').insert(lojaIds.map(loja_id => ({ perfil_id: novoId, loja_id })));
+      if (error) {
+        let msg = error.message;
+        try { const corpo = await error.context?.json?.(); if (corpo?.error) msg = corpo.error; } catch (_) {}
+        throw new Error(msg);
       }
-      if (papel !== 'admin' && abaIds.length) {
-        await sb.from('perfis_abas').insert(abaIds.map(aba => ({ perfil_id: novoId, aba })));
-      }
-      showToast('Usuário criado com sucesso.', 'success');
+      if (data?.error) throw new Error(data.error);
+      showToast(data?.convidado
+        ? 'Convite enviado para ' + email + '. A pessoa cria a senha pelo link do e-mail.'
+        : 'Usuário cadastrado. Como o e-mail já tinha login, enviamos um link para criar a senha.', 'success');
     }
 
     fecharUserModal();
@@ -2484,6 +2504,8 @@ async function salvarUsuario() {
 
   } catch (e) {
     showToast('Erro: ' + (e.message || 'não foi possível salvar.'), 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -2518,20 +2540,22 @@ async function carregarListaUsuarios() {
     if (v.lojas?.nome) lojasPorPerfil[v.perfil_id].push(v.lojas.nome);
   });
 
+  perfisListaCache = {};
+  perfis.forEach(p => { perfisListaCache[p.id] = p; });
   listEl.innerHTML = perfis.map(p => {
     const lojasTxt = p.papel === 'admin' ? 'Todas as lojas' : (lojasPorPerfil[p.id]?.join(', ') || 'Nenhuma loja liberada');
     return `
       <div class="user-row">
         <div>
-          <div style="font-weight:600;font-size:14px;color:var(--text)">${p.nome}</div>
-          <div style="font-size:12px;color:var(--text2)">${p.email}</div>
+          <div style="font-weight:600;font-size:14px;color:var(--text)">${escapeHtmlLpub(p.nome)}</div>
+          <div style="font-size:12px;color:var(--text2)">${escapeHtmlLpub(p.email)}</div>
         </div>
-        <div><span class="papel-badge papel-${p.papel}">${p.papel}</span></div>
-        <div style="font-size:12px;color:var(--text2)">${lojasTxt}</div>
+        <div><span class="papel-badge papel-${escapeHtmlLpub(p.papel)}">${escapeHtmlLpub(p.papel)}</span></div>
+        <div style="font-size:12px;color:var(--text2)">${escapeHtmlLpub(lojasTxt)}</div>
         <div><span class="status-dot status-${p.ativo ? 'ativo' : 'inativo'}"></span>${p.ativo ? 'Ativo' : 'Inativo'}</div>
         <div style="display:flex;gap:6px;justify-content:flex-end">
-          <button class="apply-btn" style="font-size:11px;padding:5px 10px" onclick='abrirUserModal(${JSON.stringify(p).replace(/'/g,"&apos;")})'>Editar</button>
-          <button class="apply-btn" style="font-size:11px;padding:5px 10px;color:${p.ativo?'var(--red)':'var(--green)'}" onclick="alternarStatusUsuario('${p.id}', ${p.ativo})">${p.ativo ? 'Desativar' : 'Ativar'}</button>
+          <button class="apply-btn" style="font-size:11px;padding:5px 10px" onclick="abrirUserModal(perfisListaCache['${escapeHtmlLpub(p.id)}'])">Editar</button>
+          <button class="apply-btn" style="font-size:11px;padding:5px 10px;color:${p.ativo?'var(--red)':'var(--green)'}" onclick="alternarStatusUsuario('${escapeHtmlLpub(p.id)}', ${p.ativo ? 'true' : 'false'})">${p.ativo ? 'Desativar' : 'Ativar'}</button>
         </div>
       </div>`;
   }).join('');
@@ -2547,7 +2571,7 @@ async function carregarListaUsuarios() {
     const dt = new Date(a.created_at).toLocaleString('pt-BR');
     const icon = a.acao === 'login' ? '🟢' : '🔴';
     return `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">
-      <span>${icon} ${a.perfis?.nome || 'Usuário'} — ${a.acao}</span>
+      <span>${icon} ${escapeHtmlLpub(a.perfis?.nome || 'Usuário')} — ${escapeHtmlLpub(a.acao)}</span>
       <span style="color:var(--text2)">${dt}</span>
     </div>`;
   }).join('') || '<div style="color:var(--text2);font-size:13px;padding:8px 0">Nenhum acesso registrado ainda.</div>';
@@ -4526,7 +4550,14 @@ async function initDashboardLeve() {
       ? `${mesesDisponiveisCache[0]} → ${mesesDisponiveisCache[mesesDisponiveisCache.length-1]}`
       : 'Sem período definido';
 
-    await renderDiarioLeve();
+    // Abre a aba ativa (Visão Diária por padrão, ou a primeira liberada para o usuário)
+    if (!abasPermitidasUsuario || abasPermitidasUsuario.includes('diario')) {
+      await renderDiarioLeve();
+    } else if (abasPermitidasUsuario.length) {
+      const abaAtivaBtn = document.querySelector('.tab.active');
+      const aba = ABAS_CONTROLAVEIS.find(a => a.idBtn === abaAtivaBtn?.id);
+      if (aba && abasPermitidasUsuario.includes(aba.id)) switchTab(aba.id, abaAtivaBtn);
+    }
   } catch(e) {
     console.error('Erro ao iniciar dashboard leve:', e);
     showToast('Erro ao carregar o painel. Recarregue a página.', 'error');
@@ -5256,6 +5287,25 @@ async function syncMetasVendedorParaSupabase(rows) {
 const rpcCache = {};
 function rpcCacheKey(fn, params) { return fn + '::' + JSON.stringify(params); }
 
+// Funções de dados protegidas por aba no banco: o BI chama a versão seg_<nome>,
+// que só responde se o usuário tiver a aba liberada (perfis_abas). A lista tem
+// que bater com a tabela seg_funcoes_abas do banco (seguranca_parte1.sql).
+// Função nova de dados: incluir aqui E na seg_funcoes_abas.
+const RPC_PROTEGIDAS = new Set([
+  'fn_resumo_faturamento','fn_faturamento_diario','fn_faturamento_por_tipo','fn_vendas_por_hora',
+  'fn_vendas_por_hora_periodo','fn_detalhe_vendas_dia','fn_metas_periodo','fn_metas_vendedor_periodo',
+  'fn_ranking_vendedores','fn_faturamento_mensal_vendedores','fn_faturamento_diario_vendedor',
+  'fn_meses_disponiveis_produtos','fn_buscar_produtos','fn_faturamento_periodo_produtos','fn_marca_por_loja',
+  'fn_produto_por_loja','fn_ranking_produtos','fn_total_produtos_periodo','fn_ranking_grupos','fn_ranking_marcas',
+  'fn_buscar_entrada_saida_por_barras','fn_buscar_entrada_saida_desde_ultima','fn_entrada_saida_produto',
+  'fn_estoque_giro_reposicao','fn_estoque_giro_reposicao_produto','fn_estoque_produto_giro','fn_resumo_entrada_saida',
+  'fn_lista_financeiro','fn_resumo_financeiro','fn_pagamentos_diario','fn_resumo_pagamentos',
+  'fn_resumo_pagamentos_por_loja','fn_despesas_diario','fn_despesas_periodo','fn_despesas_mensal',
+  'fn_faturamento_mensal','fn_categorias_financeiro','fn_despesas_fixas_variaveis','fn_fluxo_caixa_projetado',
+  'fn_margem_mensal','fn_margem_periodo','fn_resumo_executivo','fn_dre_periodo','fn_dre_categorias',
+  'fn_dre_lancamentos','fn_produto_catalogo_por_barras'
+]);
+
 async function callRpc(fnName, params, useCache = true) {
   const key = rpcCacheKey(fnName, params);
   if (useCache && rpcCache[key]) return rpcCache[key];
@@ -5266,7 +5316,8 @@ async function callRpc(fnName, params, useCache = true) {
   );
 
   try {
-    const { data, error } = await Promise.race([sb.rpc(fnName, params), timeoutPromise]);
+    const nomeReal = RPC_PROTEGIDAS.has(fnName) ? 'seg_' + fnName : fnName;
+    const { data, error } = await Promise.race([sb.rpc(nomeReal, params), timeoutPromise]);
     if (error) { console.error(`[RPC ${fnName}]`, error); return []; }
     if (useCache) rpcCache[key] = data;
     return data || [];
